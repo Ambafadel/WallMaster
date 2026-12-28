@@ -5,6 +5,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Added (Android app)
+- Link a whole photo folder per screen (SAF tree with persistable
+  permission); new images sync in automatically on app open, with manual
+  sync/unlink controls. Copies stay in internal storage.
+- Independent rotation interval + enable switch per screen (two alarms);
+  pre-1.2 shared interval migrates as the fallback for both.
+- Persistent notification while rotating, with "next" and "undo" quick
+  actions; home-screen widget with counts and one-tap next.
+- Undo per screen (re-apply previous image; toggling swaps back).
+- Full-screen preview on thumbnail tap with per-screen fit mode
+  (fill / fit letterbox / stretch) applied at set-time.
+- Online library (Picsum): browse/feed and download images straight into
+  the home or lock set.
+- Backup export/import: both image sets + all settings as one zip
+  (path-traversal-safe import).
+- Lint runs in the Android CI workflow with an uploaded report.
+
+### Added (core / web)
+- Separate `home_folder` / `lock_folder` settings (empty = shared folder):
+  each screen rotates from its own pool with its own shuffle bag and
+  last-applied markers on desktop too; pre-1.2 state migrates.
+- Web panel: per-screen folder fields, union gallery, and drag-and-drop /
+  file-picker image upload (validated type + size, traversal-safe names).
+
+### Added (release engineering)
+- Signed release workflow (`.github/workflows/release.yml`): builds a
+  release APK (stable signing via `WALLMASTER_*` repo secrets, ephemeral
+  fallback with a loud warning) and publishes it on a GitHub Release.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added (Android app)

@@ -3,9 +3,8 @@ package com.wallmaster.app;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 
-/** Re-registers the repeating rotation alarm after the device reboots. */
+/** Re-registers both per-screen rotation alarms after the device reboots. */
 public class BootReceiver extends BroadcastReceiver {
 
     @Override
@@ -13,10 +12,18 @@ public class BootReceiver extends BroadcastReceiver {
         if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             return;
         }
-        SharedPreferences prefs = WallpaperApplier.prefs(context);
-        long intervalMs = prefs.getLong(WallpaperApplier.KEY_INTERVAL_MS, -1L);
-        if (intervalMs > 0) {
-            RotationScheduler.schedule(context, intervalMs);
+        boolean anyActive = false;
+        int[] targets = {WallpaperApplier.TARGET_HOME, WallpaperApplier.TARGET_LOCK};
+        for (int target : targets) {
+            long intervalMs = WallpaperApplier.intervalFor(context, target);
+            if (intervalMs > 0 && WallpaperApplier.rotateEnabled(context, target)) {
+                RotationScheduler.schedule(context, target, intervalMs);
+                anyActive = true;
+            }
+        }
+        if (anyActive) {
+            NotificationHelper.show(context);
+            WallpaperWidgetProvider.updateAll(context);
         }
     }
 }

@@ -22,9 +22,18 @@
     <aside class="panel controls">
       <h2>الإعدادات</h2>
 
-      <label>مجلد الصور
+      <label>المجلد المشترك للصور
         <input id="folderInput" type="text" dir="ltr">
       </label>
+
+      <label>مجلد الشاشة الرئيسية (اختياري)
+        <input id="homeFolderInput" type="text" dir="ltr" placeholder="فارغ = المشترك">
+      </label>
+
+      <label>مجلد شاشة القفل (اختياري)
+        <input id="lockFolderInput" type="text" dir="ltr" placeholder="فارغ = المشترك">
+      </label>
+      <p class="hint">حدّد مجلدًا مختلفًا لكل شاشة لتدوير صور مستقلة تمامًا لكلٍّ منهما.</p>
 
       <label>الفاصل الزمني للتغيير التلقائي
         <select id="intervalSelect">
@@ -80,6 +89,11 @@
       <div class="galleryHead">
         <h2>معاينة الخلفيات</h2>
         <span id="galleryCount" class="badge soft"></span>
+      </div>
+      <div id="dropzone" class="dropzone">
+        📥 اسحب الصور هنا لإضافتها إلى المجلد المشترك — أو
+        <label for="uploadInput" class="dropLink">اختر من جهازك</label>
+        <input id="uploadInput" type="file" accept="image/*" multiple hidden>
       </div>
       <div id="gallery" class="gallery"></div>
       <p id="emptyMsg" class="hint" hidden>لا توجد صور في المجلد الحالي. ضع صور JPG/PNG/WebP في المجلد أو غيّر مساره من الإعدادات.</p>

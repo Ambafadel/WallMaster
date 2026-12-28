@@ -1,0 +1,152 @@
+name: Android Release
+
+# Builds a signed, installable release APK and publishes it on a GitHub
+# Release with a stable download URL:
+#   https://github.com/Ambafadel/WallMaster/releases/download/<tag>/WallMaster-<tag>.apk
+#
+# Signing: set these repository secrets (Settings -> Secrets and variables
+# -> Actions) for a STABLE signature across releases:
+#   WALLMASTER_KEYSTORE_B64   base64 of your .keystore file
+#                             (echo your.keystore | base64 -w0)
+#   WALLMASTER_KEY_ALIAS      alias inside the keystore
+#   WALLMASTER_KEY_PASSWORD   key password
+#   WALLMASTER_STORE_PASSWORD keystore password
+# Without them an ephemeral keystore is generated for this run only: the APK
+# installs fine, but future releases signed with a different ephemeral key
+# will require uninstalling first. See android/README.md to create a
+# permanent keystore. The keystore and keystore.properties are git-ignored
+# and must never be committed.
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag to create/update (e.g. v1.2.0)"
+        required: true
+        default: "v1.2.0"
+      prerelease:
+        description: "Mark as prerelease"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish signed APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK (platform 34 + build-tools)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Downloading Android command-line tools..."
+            export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -sSL -o /tmp/cmdtools.zip \
+              "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+            unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          if [ -n "${ANDROID_HOME:-}" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          fi
+
+      - name: Install Gradle 8.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/gradle.zip \
+            "https://services.gradle.org/distributions/gradle-8.9-bin.zip"
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare release signing keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.WALLMASTER_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.WALLMASTER_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.WALLMASTER_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.WALLMASTER_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "Using signing keystore from repository secrets."
+            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            printf 'storeFile=release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          else
+            echo "::warning title=Ephemeral signing key::WALLMASTER_* secrets are not set, so a throwaway keystore was generated for this run. The APK installs fine, but its signature will NOT match future releases. Add the secrets (see android/README.md) for stable signing."
+            keytool -genkeypair -keystore release.keystore -alias wallmaster \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass wallmaster -keypass wallmaster \
+              -dname "CN=WallMaster, O=WallMaster, C=YE"
+            printf 'storeFile=release.keystore\nstorePassword=wallmaster\nkeyAlias=wallmaster\nkeyPassword=wallmaster\n' \
+              > keystore.properties
+          fi
+
+      - name: Build signed release APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.9 --distribution-type bin
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk \
+             "/tmp/WallMaster-${{ inputs.tag_name || github.ref_name }}.apk"
+          ls -lh "/tmp/WallMaster-${{ inputs.tag_name || github.ref_name }}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WallMaster-release-apk
+          path: /tmp/WallMaster-*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with APK asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          APK="/tmp/WallMaster-${TAG_NAME}.apk"
+          NOTES="WallMaster ${TAG_NAME} — installable signed APK.
+          Install: download the APK, open it, allow installation from your browser/files app if prompted.
+          Minimum: Android 8.0 (API 26). Source and build details: android/README.md."
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME exists — uploading asset (clobber)."
+            gh release upload "$TAG_NAME" "$APK" --clobber
+          elif [ "${IS_PRERELEASE:-false}" = "true" ]; then
+            gh release create "$TAG_NAME" "$APK" \
+              --title "WallMaster $TAG_NAME" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG_NAME" "$APK" \
+              --title "WallMaster $TAG_NAME" --notes "$NOTES"
+          fi
+          echo "Release URL: https://github.com/${{ github.repository }}/releases/tag/${TAG_NAME}"

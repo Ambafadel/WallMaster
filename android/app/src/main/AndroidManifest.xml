@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Re-register the rotation alarm after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Online library: browse/download wallpapers from Picsum. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Persistent "rotation running" notification (Android 13+ runtime). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"

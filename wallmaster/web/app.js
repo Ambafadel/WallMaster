@@ -49,6 +49,8 @@ function render(status) {
 
   // Reflect settings into the form (only when not actively editing folder).
   if (document.activeElement !== $("folderInput")) $("folderInput").value = s.folder || "";
+  if (document.activeElement !== $("homeFolderInput")) $("homeFolderInput").value = s.home_folder || "";
+  if (document.activeElement !== $("lockFolderInput")) $("lockFolderInput").value = s.lock_folder || "";
   if (document.querySelector('option[value="' + s.interval_minutes + '"]')) {
     $("intervalSelect").value = String(s.interval_minutes);
   }
@@ -72,11 +74,16 @@ function render(status) {
     err.hidden = true;
   }
 
-  $("galleryCount").textContent = status.image_count + " صورة";
-  $("emptyMsg").hidden = status.image_count > 0;
+  const allImages = [...new Set([
+    ...(status.images || []),
+    ...(status.home_images || []),
+    ...(status.lock_images || []),
+  ])];
+  $("galleryCount").textContent = allImages.length + " صورة";
+  $("emptyMsg").hidden = allImages.length > 0;
   const gallery = $("gallery");
   gallery.innerHTML = "";
-  (status.images || []).forEach((key) => {
+  allImages.forEach((key) => {
     const name = key.split("/").pop();
     const isCurrent = key === status.last_image;
     const card = document.createElement("div");
@@ -179,6 +186,8 @@ $("saveSettingsBtn").addEventListener("click", async () => {
   if (!targets.length) return toast("اختر شاشة واحدة على الأقل (رئيسية أو قفل).", true);
   const body = {
     folder: $("folderInput").value.trim(),
+    home_folder: $("homeFolderInput").value.trim(),
+    lock_folder: $("lockFolderInput").value.trim(),
     interval_minutes: parseInt($("intervalSelect").value, 10),
     targets: targets.length === 2 ? "both" : targets[0],
     shuffle: $("shuffleCheck").checked,
@@ -205,6 +214,41 @@ $("applyNextBtn").addEventListener("click", async () => {
     toast("فشل التطبيق: " + e.message, true);
   }
 });
+
+// --- Drag-and-drop / file-picker upload into the shared folder ----------
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadFiles(files) {
+  let uploaded = 0;
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) continue;
+    try {
+      const dataUrl = await readFileAsDataURL(file);
+      const data = String(dataUrl).split(",")[1] || "";
+      await postJson("/api/upload", { filename: file.name, data, target: "shared" });
+      uploaded++;
+    } catch (e) {
+      toast("فشل رفع " + file.name + ": " + e.message, true);
+    }
+  }
+  if (uploaded > 0) toast("تم رفع " + uploaded + " صورة ✓");
+  refresh();
+}
+
+const dropzone = $("dropzone");
+["dragenter", "dragover"].forEach((name) =>
+  dropzone.addEventListener(name, (e) => { e.preventDefault(); dropzone.classList.add("dragging"); }));
+["dragleave", "drop"].forEach((name) =>
+  dropzone.addEventListener(name, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); }));
+dropzone.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
+$("uploadInput").addEventListener("change", (e) => uploadFiles(e.target.files));
 
 refresh();
 setInterval(refresh, 8000);

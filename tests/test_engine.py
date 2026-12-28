@@ -46,10 +46,12 @@ class TestApplyNext(EngineCase):
         self.assertEqual(sorted(outcome.results), ["home", "lock"])
         self.assertEqual(len(self.backend.calls), 2)
 
-        self.assertEqual(engine.state.last_image, outcome.image_key)
+        # Per-screen records: last_image tracks the most recent application.
+        self.assertEqual(engine.state.last_image, outcome.images_by_target["lock"])
         reloaded = State.load(self.state_file)  # persisted to disk
-        self.assertEqual(reloaded.last_image, outcome.image_key)
-        self.assertEqual(len(reloaded.history), 1)
+        self.assertEqual(reloaded.last_image, outcome.images_by_target["lock"])
+        self.assertEqual(reloaded.last_by_target["home"], outcome.images_by_target["home"])
+        self.assertEqual(len(reloaded.history), 2)  # one record per screen
 
     def test_shuffle_bag_cycles_without_repeats(self):
         engine = self.make_engine()

@@ -16,6 +16,8 @@ panel can never silently change your wallpaper.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import mimetypes
 import threading
@@ -24,11 +26,17 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from .config import SettingsError
+from .discovery import SUPPORTED_EXTENSIONS
 from .engine import Engine
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 MAX_BODY_BYTES = 64 * 1024
-SETTING_FIELDS = ("folder", "interval_minutes", "targets", "shuffle", "recursive", "fit")
+MAX_UPLOAD_BODY_BYTES = 32 * 1024 * 1024  # base64 JSON uploads
+MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024  # decoded image size
+SETTING_FIELDS = (
+    "folder", "home_folder", "lock_folder", "interval_minutes",
+    "targets", "shuffle", "recursive", "fit",
+)
 
 
 def _targets_from(payload: dict, default: list[str]) -> list[str]:
@@ -75,9 +83,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _json(self, code: int, payload: dict) -> None:
         self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _read_json(self) -> dict:
+    def _read_json(self, max_bytes: int = MAX_BODY_BYTES) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
-        if length < 0 or length > MAX_BODY_BYTES:
+        if length < 0 or length > max_bytes:
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         data = json.loads(raw.decode("utf-8") or "{}")
@@ -117,6 +125,9 @@ class _Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         engine = self.server.engine
         try:
+            if route == "/api/upload":
+                payload = self._read_json(MAX_UPLOAD_BODY_BYTES)
+                return self._handle_upload(payload)
             payload = self._read_json()
             if route == "/api/apply":
                 targets = _targets_from(payload, engine.settings.target_list)
@@ -147,6 +158,40 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         except Exception as exc:
             return self._json(500, {"error": str(exc)})
+
+    def _handle_upload(self, payload: dict) -> None:
+        """Save a base64-encoded image into the shared or per-screen folder.
+
+        The filename is reduced to a bare basename (no traversal), the
+        extension must be a supported image type, and the decoded size is
+        capped — the browser drag-and-drop uploader uses this endpoint.
+        """
+        engine = self.server.engine
+        filename = Path(str(payload.get("filename") or "")).name
+        if not filename:
+            return self._json(400, {"error": "filename is required"})
+        if Path(filename).suffix.lower() not in SUPPORTED_EXTENSIONS:
+            return self._json(400, {"error": f"unsupported image type: {filename}"})
+        try:
+            raw = base64.b64decode(str(payload.get("data") or ""), validate=True)
+        except (ValueError, binascii.Error):
+            return self._json(400, {"error": "data must be valid base64"})
+        if not raw or len(raw) > MAX_UPLOAD_FILE_BYTES:
+            return self._json(400, {"error": "image is empty or larger than 15 MB"})
+
+        kind = str(payload.get("target") or "shared")
+        with self.server.lock:
+            folder = engine.folder_for_target(kind) if kind in ("home", "lock") else engine.folder
+            folder.mkdir(parents=True, exist_ok=True)
+            dst = folder / filename
+            counter = 1
+            stem, suffix = Path(filename).stem, Path(filename).suffix
+            while dst.exists():
+                dst = folder / f"{stem}_{counter}{suffix}"
+                counter += 1
+            dst.write_bytes(raw)
+            status = engine.status()
+        return self._json(200, {"ok": True, "filename": dst.name, "status": status})
 
     def _serve_image(self, engine: Engine, key: str) -> None:
         # Only serve files that discovery actually found in the folder: this

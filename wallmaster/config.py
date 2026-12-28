@@ -38,7 +38,9 @@ def default_config_dir() -> Path:
 class Settings:
     """User settings for the rotation engine."""
 
-    folder: str = "samples"          # where wallpaper images live
+    folder: str = "samples"          # shared fallback wallpaper folder
+    home_folder: str = ""            # home-screen folder (empty = use `folder`)
+    lock_folder: str = ""            # lock-screen folder (empty = use `folder`)
     interval_minutes: int = 60       # how often to rotate automatically
     targets: str = "both"            # "home", "lock", or "both"
     shuffle: bool = True             # True: no-repeat shuffle; False: sequential
@@ -47,6 +49,8 @@ class Settings:
 
     def __post_init__(self) -> None:
         # Coerce types coming from JSON / CLI so comparisons stay predictable.
+        self.home_folder = str(self.home_folder or "")
+        self.lock_folder = str(self.lock_folder or "")
         self.interval_minutes = int(self.interval_minutes)
         self.shuffle = bool(self.shuffle)
         self.recursive = bool(self.recursive)
