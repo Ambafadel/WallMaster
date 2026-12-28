@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added (Android app)
+- **Separate image sets per screen**: pick specific images for the home
+  screen and different images for the lock screen. Each screen rotates and
+  applies only from its own set, with its own last-applied marker.
+- Thumbnail strips per screen in the UI: tap a thumbnail to apply that exact
+  image to its screen instantly, ✕ badge to delete it, green ring marks the
+  currently applied image, per-set clear action.
+- Independent rotation switches for home and lock screens.
+- Automatic migration of v1.0.0 images into the home set.
+- Adaptive app icon (gradient background, sun-over-mountains foreground)
+  and a redesigned dark-gradient card UI.
+
+### Added (CI)
+- GitHub Actions workflow (`.github/workflows/android.yml`) that builds a
+  directly installable debug APK and publishes it as a workflow artifact —
+  no local Android Studio needed to get the app on a phone.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added
