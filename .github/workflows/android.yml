@@ -1,0 +1,119 @@
+name: Android APK
+
+# Builds a directly-installable debug APK and publishes it as a workflow
+# artifact, so anyone can install WallMaster on a phone without setting up
+# Android Studio locally: open the run -> Artifacts -> WallMaster-debug-apk.
+#
+# The Android SDK and Gradle are installed manually (no third-party setup
+# actions): GitHub's ubuntu runners either preinstall the SDK at
+# $ANDROID_HOME or we download the command-line tools ourselves.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "arena/**"
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+
+jobs:
+  build-apk:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK (platform 34 + build-tools)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Downloading Android command-line tools..."
+            export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -sSL -o /tmp/cmdtools.zip \
+              "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+            unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "Using sdkmanager: $SDKMANAGER (ANDROID_HOME=${ANDROID_HOME:-})"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          if [ -n "${ANDROID_HOME:-}" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          fi
+
+      - name: Install Gradle 8.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/gradle.zip \
+            "https://services.gradle.org/distributions/gradle-8.9-bin.zip"
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Generate Gradle wrapper
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.9 --distribution-type bin
+          chmod +x gradlew
+
+      # Lint is informational (abortOnError=false in the build config): it
+      # must never block the APK, hence continue-on-error.
+      - name: Lint (informational)
+        working-directory: android
+        continue-on-error: true
+        shell: bash
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Build debug APK
+        working-directory: android
+        shell: bash
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Surfaces compiler/resource errors as workflow annotations so they are
+      # readable from the Checks API without downloading raw logs.
+      - name: Surface build errors (diagnostics)
+        if: failure()
+        working-directory: android
+        shell: bash
+        run: |
+          set +e
+          gradle :app:compileDebugJavaWithJavac :app:processDebugResources --console=plain > /tmp/diag.log 2>&1
+          echo "::error::DIAG-BEGIN"
+          grep -E "error:|e: |FAILED|Execution failed|What went wrong|AAPT|Caused by:" /tmp/diag.log | head -30 | sed 's/^/::error::/'
+          echo "::error::DIAG-TAIL-BEGIN"
+          tail -35 /tmp/diag.log | sed 's/^/::error::/'
+          echo "::error::DIAG-END"
+          exit 0
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wallmaster-lint-report
+          path: android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WallMaster-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+
+# WallMaster runtime state (config, state, prepared images)
+.wallmaster/
+.wallmaster-preview/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets / local data — never commit
+.env
+*.keystore
+*.jks
+keystore.properties
+local.properties
+
+# Node (unused by the app itself, kept for tooling safety)
+node_modules/
+
+# Android
+.gradle/
+android/.gradle/
+android/app/build/
+android/build/
+captures/
+.externalNativeBuild/
+.cxx/

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon foreground: sun over mountains (108dp viewport). Artwork is
+     kept inside the central 66dp safe zone required by adaptive icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:height="108dp"
+    android:viewportHeight="108"
+    android:viewportWidth="108"
+    android:width="108dp">
+    <!-- sun -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M69,36 m-9,0 a9,9 0 1,1 18,0 a9,9 0 1,1 -18,0" />
+    <!-- mountains -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,82 L45,56 L58,72 L68,62 L84,82 Z" />
+</vector>

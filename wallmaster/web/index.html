@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WallMaster — تغيير الخلفيات تلقائيًا</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🖼️</span>
+      <div>
+        <h1>WallMaster</h1>
+        <p>تغيير خلفية الشاشة الرئيسية وشاشة القفل تلقائيًا</p>
+      </div>
+    </div>
+    <span id="modeBadge" class="badge">…</span>
+  </header>
+
+  <main class="layout">
+    <aside class="panel controls">
+      <h2>الإعدادات</h2>
+
+      <label>المجلد المشترك للصور
+        <input id="folderInput" type="text" dir="ltr">
+      </label>
+
+      <label>مجلد الشاشة الرئيسية (اختياري)
+        <input id="homeFolderInput" type="text" dir="ltr" placeholder="فارغ = المشترك">
+      </label>
+
+      <label>مجلد شاشة القفل (اختياري)
+        <input id="lockFolderInput" type="text" dir="ltr" placeholder="فارغ = المشترك">
+      </label>
+      <p class="hint">حدّد مجلدًا مختلفًا لكل شاشة لتدوير صور مستقلة تمامًا لكلٍّ منهما.</p>
+
+      <label>الفاصل الزمني للتغيير التلقائي
+        <select id="intervalSelect">
+          <option value="1">كل دقيقة (تجريبي)</option>
+          <option value="15">كل 15 دقيقة</option>
+          <option value="60">كل ساعة</option>
+          <option value="360">كل 6 ساعات</option>
+          <option value="1440">يوميًا</option>
+          <option value="10080">أسبوعيًا</option>
+        </select>
+      </label>
+
+      <fieldset>
+        <legend>الشاشات المستهدفة</legend>
+        <label class="check"><input type="checkbox" id="targetHome" checked> الشاشة الرئيسية / سطح المكتب</label>
+        <label class="check"><input type="checkbox" id="targetLock" checked> شاشة القفل</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>طريقة الاختيار</legend>
+        <label class="check"><input type="checkbox" id="shuffleCheck" checked> عشوائي بدون تكرار</label>
+        <label class="check"><input type="checkbox" id="recursiveCheck"> تضمين المجلدات الفرعية</label>
+      </fieldset>
+
+      <label>ملاءمة الصورة للشاشة
+        <select id="fitSelect">
+          <option value="fill">ملء الشاشة (قصّ من المنتصف)</option>
+          <option value="fit">احتواء كامل (أشرطة سوداء)</option>
+          <option value="stretch">تمديد</option>
+        </select>
+      </label>
+
+      <div class="row">
+        <button id="saveSettingsBtn" class="btn primary">💾 حفظ الإعدادات</button>
+      </div>
+      <div class="row">
+        <button id="applyNextBtn" class="btn success">▶ تطبيق خلفية تالية الآن</button>
+      </div>
+      <p class="hint" id="daemonHint">التغيير التلقائي الدوري يعمل عبر أمر <code dir="ltr">wallmaster daemon</code> على جهازك — هذه اللوحة تتحكم في الإعدادات والتطبيق الفوري.</p>
+
+      <h3>الحالة</h3>
+      <dl class="status">
+        <div><dt>عدد الصور</dt><dd id="statCount">–</dd></div>
+        <div><dt>آخر خلفية</dt><dd id="statLast" dir="ltr">–</dd></div>
+        <div><dt>آخر تطبيق</dt><dd id="statLastAt" dir="ltr">–</dd></div>
+        <div><dt>التغيير التالي</dt><dd id="statNext" dir="ltr">–</dd></div>
+        <div><dt>الخادم الخلفي</dt><dd id="statBackend" dir="ltr">–</dd></div>
+      </dl>
+      <p class="hint" id="folderError" hidden></p>
+    </aside>
+
+    <section class="panel galleryPanel">
+      <div class="galleryHead">
+        <h2>معاينة الخلفيات</h2>
+        <span id="galleryCount" class="badge soft"></span>
+      </div>
+      <div id="dropzone" class="dropzone">
+        📥 اسحب الصور هنا لإضافتها إلى المجلد المشترك — أو
+        <label for="uploadInput" class="dropLink">اختر من جهازك</label>
+        <input id="uploadInput" type="file" accept="image/*" multiple hidden>
+      </div>
+      <div id="gallery" class="gallery"></div>
+      <p id="emptyMsg" class="hint" hidden>لا توجد صور في المجلد الحالي. ضع صور JPG/PNG/WebP في المجلد أو غيّر مساره من الإعدادات.</p>
+
+      <h3>سجل آخر التطبيقات</h3>
+      <ul id="history" class="history"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
