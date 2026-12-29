@@ -144,9 +144,11 @@ jobs:
             gh release upload "$TAG_NAME" "$APK" --clobber
           elif [ "${IS_PRERELEASE:-false}" = "true" ]; then
             gh release create "$TAG_NAME" "$APK" \
-              --title "WallMaster $TAG_NAME" --notes "$NOTES" --prerelease
+              --title "WallMaster $TAG_NAME" --notes "$NOTES" --prerelease \
+              --target "${{ github.sha }}"
           else
             gh release create "$TAG_NAME" "$APK" \
-              --title "WallMaster $TAG_NAME" --notes "$NOTES"
+              --title "WallMaster $TAG_NAME" --notes "$NOTES" \
+              --target "${{ github.sha }}"
           fi
           echo "Release URL: https://github.com/${{ github.repository }}/releases/tag/${TAG_NAME}"
