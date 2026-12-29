@@ -94,11 +94,13 @@ jobs:
         working-directory: android
         shell: bash
         run: |
-          ./gradlew :app:compileDebugJavaWithJavac :app:processDebugResources \
-              --console=plain > /tmp/diag.log 2>&1 || true
-          { grep -E "error:|e: |FAILED|Execution failed|What went wrong|AAPT" /tmp/diag.log | head -25;
-            echo "--- tail ---"; tail -25 /tmp/diag.log; } \
-            | while IFS= read -r line; do echo "::error::${line}"; done
+          set +e
+          gradle :app:compileDebugJavaWithJavac :app:processDebugResources --console=plain > /tmp/diag.log 2>&1
+          echo "::error::DIAG-BEGIN"
+          grep -E "error:|e: |FAILED|Execution failed|What went wrong|AAPT|Caused by:" /tmp/diag.log | head -30 | sed 's/^/::error::/'
+          echo "::error::DIAG-TAIL-BEGIN"
+          tail -35 /tmp/diag.log | sed 's/^/::error::/'
+          echo "::error::DIAG-END"
           exit 0
 
       - name: Upload lint report
