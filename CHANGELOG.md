@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
+### Fixed (Android app)
+- Individual image picking silently did nothing on devices whose photo
+  picker returns results only in `ClipData` (null data URI): the result
+  handler now accepts both sources, de-duplicates the first item, and
+  reports how many images were actually copied.
+- The chosen rotation interval disappeared whenever the screen refreshed
+  (e.g. returning from the picker) because it was only saved on Start:
+  spinner choices are now persisted immediately per screen and restored
+  by every refresh, while the active schedule still changes only on Start.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added (Android app)
