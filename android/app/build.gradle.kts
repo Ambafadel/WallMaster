@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
@@ -6,7 +8,7 @@ plugins {
 // (created by .github/workflows/release.yml from WALLMASTER_* secrets, or
 // locally — the file is git-ignored and must never be committed).
 val keystorePropertiesFile = rootProject.file("keystore.properties")
-val releaseSigningProps = java.util.Properties().apply {
+val releaseSigningProps = Properties().apply {
     if (keystorePropertiesFile.exists()) {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
