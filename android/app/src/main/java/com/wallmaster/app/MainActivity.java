@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -114,6 +115,9 @@ public class MainActivity extends Activity {
     private Spinner homeIntervalSpinner;
     private Spinner lockIntervalSpinner;
     private TextView statusView;
+    // True while refreshAll() sets spinner selections programmatically, so
+    // the selection listener does not overwrite the saved choice (1.2.1 fix).
+    private boolean suppressIntervalListener;
 
     private LinearLayout onlinePreview;
     private TextView onlineStatus;
@@ -274,12 +278,12 @@ public class MainActivity extends Activity {
 
         rotateHomeSwitch = switchRow("تدوير الشاشة الرئيسية 🏠", WallpaperApplier.KEY_ROTATE_HOME);
         card.addView(rotateHomeSwitch);
-        homeIntervalSpinner = intervalSpinner();
+        homeIntervalSpinner = intervalSpinner(WallpaperApplier.TARGET_HOME);
         card.addView(homeIntervalSpinner);
 
         rotateLockSwitch = switchRow("تدوير شاشة القفل 🔒", WallpaperApplier.KEY_ROTATE_LOCK);
         card.addView(rotateLockSwitch);
-        lockIntervalSpinner = intervalSpinner();
+        lockIntervalSpinner = intervalSpinner(WallpaperApplier.TARGET_LOCK);
         card.addView(lockIntervalSpinner);
         card.addView(spacer(8));
 
@@ -298,7 +302,7 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    private Spinner intervalSpinner() {
+    private Spinner intervalSpinner(final int target) {
         Spinner spinner = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this, android.R.layout.simple_spinner_item, INTERVAL_LABELS);
@@ -309,6 +313,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams params = matchWrapParams();
         params.setMargins(dp(8), dp(2), dp(8), dp(6));
         spinner.setLayoutParams(params);
+        // Save the choice immediately (1.2.1 fix): previously it was only
+        // persisted on Start, so any screen refresh silently reset it.
+        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!suppressIntervalListener && position >= 0 && position < INTERVALS_MS.length) {
+                    WallpaperApplier.setPendingIntervalFor(
+                            MainActivity.this, target, INTERVALS_MS[position]);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
         return spinner;
     }
 
@@ -639,12 +658,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+        if (resultCode != RESULT_OK || data == null) {
             return;
         }
+        // Modern photo pickers may return results ONLY in ClipData with a
+        // null data URI (1.2.1 fix) — never reject those outright.
         Uri uri = data.getData();
 
         if (requestCode == REQ_TREE_HOME || requestCode == REQ_TREE_LOCK) {
+            if (uri == null) {
+                return;
+            }
             int target = requestCode == REQ_TREE_LOCK
                     ? WallpaperApplier.TARGET_LOCK : WallpaperApplier.TARGET_HOME;
             try {
@@ -664,10 +688,16 @@ public class MainActivity extends Activity {
         }
 
         if (requestCode == REQ_EXPORT) {
+            if (uri == null) {
+                return;
+            }
             exportBackupAsync(uri);
             return;
         }
         if (requestCode == REQ_IMPORT) {
+            if (uri == null) {
+                return;
+            }
             importBackupAsync(uri);
             return;
         }
@@ -678,19 +708,35 @@ public class MainActivity extends Activity {
         int target = requestCode == REQ_PICK_LOCK
                 ? WallpaperApplier.TARGET_LOCK : WallpaperApplier.TARGET_HOME;
         List<Uri> uris = new ArrayList<>();
-        uris.add(uri);
+        Set<String> seen = new HashSet<>();
+        if (uri != null && seen.add(uri.toString())) {
+            uris.add(uri);
+        }
         ClipData clip = data.getClipData();
         if (clip != null) {
             for (int i = 0; i < clip.getItemCount(); i++) {
-                uris.add(clip.getItemAt(i).getUri());
+                Uri clipUri = clip.getItemAt(i).getUri();
+                if (clipUri != null && seen.add(clipUri.toString())) {
+                    uris.add(clipUri);
+                }
             }
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "لم يُستلم أي صورة من المنتقي — حاول مجددًا",
+                    Toast.LENGTH_LONG).show();
+            return;
         }
         int copied = copyImages(uris, target);
         refreshAll();
-        Toast.makeText(this,
-                copied > 0 ? ("تمت إضافة " + copied + " صورة ✓ لهذه الشاشة")
-                        : "تعذّر نسخ الصور المختارة",
-                Toast.LENGTH_LONG).show();
+        String pickMessage;
+        if (copied <= 0) {
+            pickMessage = "تعذّر نسخ الصور المختارة — جرّب صورة أخرى أو اربط مجلدًا";
+        } else if (copied < uris.size()) {
+            pickMessage = "تمت إضافة " + copied + " من " + uris.size() + " صورة ✓ لهذه الشاشة";
+        } else {
+            pickMessage = "تمت إضافة " + copied + " صورة ✓ لهذه الشاشة";
+        }
+        Toast.makeText(this, pickMessage, Toast.LENGTH_LONG).show();
     }
 
     /** Copies picked images into this target's own folder; returns the count. */
@@ -702,11 +748,16 @@ public class MainActivity extends Activity {
         for (Uri uri : uris) {
             String prefix = target == WallpaperApplier.TARGET_LOCK ? "lock_" : "home_";
             String name = prefix + System.currentTimeMillis() + "_" + copied + ".jpg";
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 FileOutputStream out = new FileOutputStream(new File(folder, name))) {
-                if (in == null) {
-                    continue;
-                }
+            InputStream in;
+            try {
+                in = getContentResolver().openInputStream(uri);
+            } catch (Exception ignored) {
+                continue;
+            }
+            if (in == null) {
+                continue;
+            }
+            try (in; FileOutputStream out = new FileOutputStream(new File(folder, name))) {
                 int read;
                 while ((read = in.read(buffer)) != -1) {
                     out.write(buffer, 0, read);
@@ -774,6 +825,8 @@ public class MainActivity extends Activity {
         prefs.edit()
                 .putLong(WallpaperApplier.KEY_HOME_INTERVAL_MS, homeOn ? homeMs : -1L)
                 .putLong(WallpaperApplier.KEY_LOCK_INTERVAL_MS, lockOn ? lockMs : -1L)
+                .putLong(WallpaperApplier.KEY_HOME_PENDING_INTERVAL_MS, homeMs)
+                .putLong(WallpaperApplier.KEY_LOCK_PENDING_INTERVAL_MS, lockMs)
                 .putLong(WallpaperApplier.KEY_LEGACY_INTERVAL_MS, homeOn ? homeMs : (lockOn ? lockMs : -1L))
                 .putBoolean(WallpaperApplier.KEY_ROTATE_HOME, homeOn)
                 .putBoolean(WallpaperApplier.KEY_ROTATE_LOCK, lockOn)
@@ -946,6 +999,8 @@ public class MainActivity extends Activity {
                     editor.putString(WallpaperApplier.KEY_LAST_LOCK, meta.optString("last_lock_image", null));
                     editor.putLong(WallpaperApplier.KEY_HOME_INTERVAL_MS, meta.optLong("home_interval_ms", -1L));
                     editor.putLong(WallpaperApplier.KEY_LOCK_INTERVAL_MS, meta.optLong("lock_interval_ms", -1L));
+                    editor.putLong(WallpaperApplier.KEY_HOME_PENDING_INTERVAL_MS, meta.optLong("home_interval_ms", -1L));
+                    editor.putLong(WallpaperApplier.KEY_LOCK_PENDING_INTERVAL_MS, meta.optLong("lock_interval_ms", -1L));
                     editor.putBoolean(WallpaperApplier.KEY_ROTATE_HOME, meta.optBoolean("rotate_home", true));
                     editor.putBoolean(WallpaperApplier.KEY_ROTATE_LOCK, meta.optBoolean("rotate_lock", true));
                 }
@@ -980,8 +1035,15 @@ public class MainActivity extends Activity {
         rotateHomeSwitch.setChecked(prefs.getBoolean(WallpaperApplier.KEY_ROTATE_HOME, true));
         rotateLockSwitch.setChecked(prefs.getBoolean(WallpaperApplier.KEY_ROTATE_LOCK, true));
 
-        selectInterval(homeIntervalSpinner, WallpaperApplier.intervalFor(this, WallpaperApplier.TARGET_HOME));
-        selectInterval(lockIntervalSpinner, WallpaperApplier.intervalFor(this, WallpaperApplier.TARGET_LOCK));
+        suppressIntervalListener = true;
+        try {
+            selectInterval(homeIntervalSpinner,
+                    WallpaperApplier.pendingIntervalFor(this, WallpaperApplier.TARGET_HOME));
+            selectInterval(lockIntervalSpinner,
+                    WallpaperApplier.pendingIntervalFor(this, WallpaperApplier.TARGET_LOCK));
+        } finally {
+            suppressIntervalListener = false;
+        }
 
         refreshStatus();
     }

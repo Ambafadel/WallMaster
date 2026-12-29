@@ -63,6 +63,11 @@ final class WallpaperApplier {
     static final String KEY_LOCK_TREE_URI = "lock_tree_uri";
     static final String KEY_HOME_INTERVAL_MS = "home_interval_ms";
     static final String KEY_LOCK_INTERVAL_MS = "lock_interval_ms";
+    // The user's last spinner choice per screen, saved immediately on
+    // selection (1.2.1 fix) so screen refreshes never silently reset it.
+    // The *active* schedule still only changes when rotation is started.
+    static final String KEY_HOME_PENDING_INTERVAL_MS = "home_pending_interval_ms";
+    static final String KEY_LOCK_PENDING_INTERVAL_MS = "lock_pending_interval_ms";
     static final String KEY_LEGACY_INTERVAL_MS = "interval_ms";
     static final String KEY_HOME_FIT = "home_fit";
     static final String KEY_LOCK_FIT = "lock_fit";
@@ -112,6 +117,10 @@ final class WallpaperApplier {
         return target == TARGET_LOCK ? KEY_LOCK_INTERVAL_MS : KEY_HOME_INTERVAL_MS;
     }
 
+    private static String pendingIntervalKeyFor(int target) {
+        return target == TARGET_LOCK ? KEY_LOCK_PENDING_INTERVAL_MS : KEY_HOME_PENDING_INTERVAL_MS;
+    }
+
     static String fitKeyFor(int target) {
         return target == TARGET_LOCK ? KEY_LOCK_FIT : KEY_HOME_FIT;
     }
@@ -140,6 +149,20 @@ final class WallpaperApplier {
 
     static void setIntervalFor(Context context, int target, long intervalMs) {
         prefs(context).edit().putLong(intervalKeyFor(target), intervalMs).apply();
+    }
+
+    /** Last interval the user picked in the spinner for this screen. */
+    static long pendingIntervalFor(Context context, int target) {
+        SharedPreferences prefs = prefs(context);
+        String key = pendingIntervalKeyFor(target);
+        if (prefs.contains(key)) {
+            return prefs.getLong(key, -1L);
+        }
+        return intervalFor(context, target);
+    }
+
+    static void setPendingIntervalFor(Context context, int target, long intervalMs) {
+        prefs(context).edit().putLong(pendingIntervalKeyFor(target), intervalMs).apply();
     }
 
     static boolean rotateEnabled(Context context, int target) {
