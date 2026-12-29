@@ -66,14 +66,40 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp
           echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      - name: Generate wrapper and build debug APK
+      - name: Generate Gradle wrapper
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
           gradle wrapper --gradle-version 8.9 --distribution-type bin
           chmod +x gradlew
-          ./gradlew lintDebug assembleDebug --no-daemon --stacktrace
+
+      # Lint is informational (abortOnError=false in the build config): it
+      # must never block the APK, hence continue-on-error.
+      - name: Lint (informational)
+        working-directory: android
+        continue-on-error: true
+        shell: bash
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Build debug APK
+        working-directory: android
+        shell: bash
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Surfaces compiler/resource errors as workflow annotations so they are
+      # readable from the Checks API without downloading raw logs.
+      - name: Surface build errors (diagnostics)
+        if: failure()
+        working-directory: android
+        shell: bash
+        run: |
+          ./gradlew :app:compileDebugJavaWithJavac :app:processDebugResources \
+              --console=plain > /tmp/diag.log 2>&1 || true
+          { grep -E "error:|e: |FAILED|Execution failed|What went wrong|AAPT" /tmp/diag.log | head -25;
+            echo "--- tail ---"; tail -25 /tmp/diag.log; } \
+            | while IFS= read -r line; do echo "::error::${line}"; done
+          exit 0
 
       - name: Upload lint report
         if: always()
